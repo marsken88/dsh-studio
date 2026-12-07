@@ -108,14 +108,12 @@ function dshHomePath(...segments) {
 // ------------------------------------------------------------- skill library
 
 /**
- * Where the agent runtime looks for skills: `<DSH_HOME>/skills/<name>/SKILL.md`.
- * Writing here makes a skill real — every agent's `skill` tool can load it,
- * which is what turns this panel from a text box into a working capability.
+ * Studio 技能库物化目录（`<DSH_HOME>/skills/<name>/SKILL.md`）：只回答「自有库有没有落盘」。
+ * 运行时注册表由宿主 skills 服务聚合，核对视图见 src/host/skills-runtime.js。
  */
 function skillsRoot() {
   return dshHomePath('skills')
 }
-
 
 /**
  * Pull `SKILL.md` out of an uploaded `.zip`.
@@ -289,8 +287,8 @@ class SkillLibrary {
     })
   }
 
-  /** Names of skills the runtime can currently see, for a live cross-check. */
-  async visibleRoots() {
+  /** Studio 自有库物化到 `<DSH_HOME>/skills/<name>` 的目录名；只核自有库，不是运行时注册表。 */
+  async materializedRoots() {
     try {
       const entries = await readdir(skillsRoot(), { withFileTypes: true })
       return entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
@@ -299,6 +297,9 @@ class SkillLibrary {
       throw error
     }
   }
+
+  /** 旧名，保留兼容：只核自有库物化目录，运行时聚合视图见 src/host/skills-runtime.js。 */
+  async visibleRoots() { return this.materializedRoots() }
 }
 
 /** The library the HTTP routes and tools share. Set in `apply()`. */
@@ -2605,7 +2606,7 @@ export function apply(ctx) {
     configureAgentsRoutes({ publicState, readJsonBody, sendJson, getDispatcher: () => activeDispatcher, compactSession: (id, options) => { if (activeDispatcher === undefined) throw new Error('dispatcher not available yet'); return compactStoredSession(dispatcherDeps(activeDispatcher), id, options) } })
     configureConnectRoutes({ mirrorCardsToBitable, applyConfig, installedPackages, publicState, readJsonBody, resolvePackageName, runPluginCli, sendJson, upsertById, getSyncTimer: () => syncTimer })
     configureAdminRoutes({ applyConfig, checkToolAccess, getSkills: () => activeSkills, getWorkspaceRegistry: () => ctx.get?.('workspaceRegistry'), operatorFromSessionId, operatorOf, publicState, readJsonBody, sendJson })
-    configureSkillsRoutes({ isSkillName, readJsonBody, sendJson, skillFromMarkdown, skillFromZip, skillsRoot, getSkills: () => activeSkills })
+    configureSkillsRoutes({ isSkillName, readJsonBody, sendJson, skillFromMarkdown, skillFromZip, skillsRoot, getSkills: () => activeSkills, getSkillService: () => ctx.get?.('skills') })
     configureInsightsRoutes({ readJsonBody, getDispatcher: () => activeDispatcher, sendJson, buildMetrics, buildAnalytics, workloadReport, burndownReport, stalledCtx: currentStalledCtx })
     configureReleasesRoutes({ sendJson, readJsonBody, publicState, releaseGate, releaseNotes, releaseRequirements, releaseRuleViolations, releaseDeploys })
     configureRequirementRoutes({

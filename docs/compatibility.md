@@ -43,6 +43,7 @@
 | `llm.listModels(provider.id)`（模型下拉） | `/models` 端点 | 模型列表为空 |
 | `ctx.inject(['sessionProjections'])` → `stateOf(session, 'tokenMeasurement')` | 派单收尾（`dispatcher.settle`）趁会话还活着取引擎自己的 token 计量，落到卡的 `insight` | 取不到就只是少一行「引擎计量」，不影响派单；宿主改名/改签名时报 `session.snapshotEvents is not a function` |
 | `ctx.provide('featured-plugins', registry)` / `ctx.get('featured-plugins')` | 精选插件生态（`src/host/featured-source.js`）：首个激活的接入插件提供该跨插件服务，dsh-studio 登记推荐源 `FEATURED_SOURCE` 并挂聚合路由 `GET /dsh-plugins-plugin/featured`（`kind:'exact'`） | 服务不存在/路由被占时静默退化为纯登记方或仅数据方，**不影响面板与派单主流程**；精选入口只少一块目录 |
+| `ctx.get('skills')`（可选）→ `snapshot({ scope?, cwd?, signal? })` → `{ skills: SkillSummary[], complete: boolean }` | `GET /studio-api/skills` 的 `runtimeSkills`（`src/host/skills-runtime.js`）：请求期读宿主运行时注册表，把「Studio 自有库物化目录（`onDisk`）」和「运行时聚合技能」分开核对。**用 `snapshot()` 不用 `list()`**——后者丢掉 `complete`；`scope` 省略时只保证全局/host 层 | 服务不存在 / 没有 `snapshot()` → `unavailable`；抛错 → `error`（只回 `code`，不回显消息，避免带出绝对路径）；`complete:false` → `partial` 且保留已观察到的名字。四种情况 `/skills` 都仍 200，`onDisk` 语义不变 |
 
 已知会直接暴露的宿主错误文案（排障关键词）：
 
@@ -86,7 +87,7 @@
 | 网络可达 GitLab | MR 回写、流水线状态 | 「集成健康」四通道 |
 | `systemd` 单元 `dsh-web` | 常驻与重启 | `systemctl is-active dsh-web` |
 
-文件布局：插件目录由安装方式决定（npm 装在 profile 的 `node_modules`，本地开发是 `~/dsh-studio`），数据 `~/.dsh/dsh-studio.db`、密钥 `~/.dsh/dsh-studio.secrets.json`、技能 `~/.dsh/skills/<name>/SKILL.md`、会话日志 `~/.dsh/sessions/<workspace>/studio-*/session.v4.jsonl.zstd`。
+文件布局：插件目录由安装方式决定（npm 装在 profile 的 `node_modules`，本地开发是 `~/dsh-studio`），数据 `~/.dsh/dsh-studio.db`、密钥 `~/.dsh/dsh-studio.secrets.json`、Studio 自有技能库物化 `~/.dsh/skills/<name>/SKILL.md`（运行时注册表另由宿主 `skills` 服务聚合，见 §2）、会话日志 `~/.dsh/sessions/<workspace>/studio-*/session.v4.jsonl.zstd`。
 
 ## 5. 升级 dsh 的验证 runbook
 

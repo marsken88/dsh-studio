@@ -215,7 +215,7 @@ studio_task_check          { id, itemId, note }         // 清单逐项勾，附
 | 项目与迭代 | 业务项目、服务、迭代 | 新建项目：`KEY`、名称、本地 git 路径、基线分支 |
 | 专家 | 角色 AI 名册：名字、模型、提示词、技能、**角色位**；顶部「角色位（岗位白名单）」可加/删岗位 | 新需求先来这里确认每列有专家；**模型与提示词只在这里配**（角色模板已删，专家自己的 model 是唯一来源）。角色位是白名单 `config.roles`（默认 产品 / 架构 / 研发 / 测试 / **运营**）；在本面板顶部的「角色位（岗位白名单）」里点 × 删、填 id 加（等价于 `POST /config {roles:[…]}`），加完专家与列负责人立刻能选；删还在用的角色会被拒并说明谁在用。写不认识的 role 现在直接 400 并列出可选值，不再静默清空 |
 | 专家团 | 多个专家组的团队（团长拆活） | 大需求用团长编排 |
-| 技能库 | 可复用的做法（命令/坑/清单） | 「用上几张卡 / 返工率」是**相关性**不是因果，0 不代表没用 |
+| 技能库 | 可复用的做法（命令/坑/清单） | 「用上几张卡 / 返工率」是**相关性**不是因果，0 不代表没用；面板的「未落盘」只看 Studio 自有库物化目录，运行时聚合技能用 `GET /studio-api/skills` 的 `runtimeSkills` 核对（见 §8.2b） |
 | **列的负责人** | 每列挂哪个角色/专家；**设计闸门 / 评审闸门 / 用例闸门（含三层测试）/ 拆卡验收条件闸门** | 闸门默认开；关了看板顶部会挂提示。**改负责人是一台起动机**：列 owner 一旦能解析，下一轮 tick（5 秒后）就把存量卡派出去——面板会先调 `dryRun` 算出「会让哪几张卡被派给谁」，有就让你确认；`/columns/save` 的返回值也带 `affected`（`cards[].willDispatch`）与 `warning`。落库返回的是**实际落库的那一列**（`column`），`kind:'role'` 就是角色位，不会被悄悄改成「绑死某个专家」；不认识的角色/专家/团直接 400。 |
 | 代码仓库 | GitLab 地址、令牌、项目路径 | 改完点「测试连接」 |
 | 飞书机器人 | 通知 webhook、多维表格、**云盘根文件夹** | 云盘根目录必须配，否则交付物无处可去 |
@@ -242,7 +242,7 @@ studio_task_check          { id, itemId, note }         // 清单逐项勾，附
 | --- | --- | --- |
 | 台账（卡/需求/版本/配置） | `~/.dsh/dsh-studio.db`（SQLite WAL，`meta.state` 存整份状态） | 保留 10 份自动快照；改之前先「设置 → 数据与备份 → 快照」 |
 | 密钥 | `~/.dsh/dsh-studio.secrets.json`（0600） | 不进台账、不进日志；GitLab / 飞书 / LDAP 的密钥与本地超管口令哈希都在这里 |
-| 技能库 | `~/.dsh/skills/<name>/SKILL.md` | 插件启动时自愈同步 |
+| 技能库（Studio 自有） | `~/.dsh/skills/<name>/SKILL.md` | 自有库的**物化目录**，插件启动时自愈同步；只回答「库里这条技能有没有落盘」，**不是运行时注册表的全貌**——宿主 `skills` 服务还聚合 global/host、工作区、`skills-manager` 等来源，核对用 `GET /studio-api/skills` 的 `runtimeSkills`（见 §8.2b） |
 | 交付物文档 | 飞书云盘：`根 / 项目 / 需求 / 01 需求文档 … 07 其它` | 新增直接落子目录；同名会覆盖更新 |
 | 会话日志 | `~/.dsh/sessions/<ws>/studio-<cardId>-<expertId>` | 排障时看这里的 `turn/end` |
 | 审计 | 台账内（设置 → 权限与审计） | 写操作、破坏性操作都有记录 |
@@ -515,7 +515,17 @@ curl -s -H "cookie: …" http://<host>:18080/studio-api/state | jq ".state.skill
 
 # 3) 每位专家挂了哪些技能
 curl -s -H "cookie: …" http://<host>:18080/studio-api/state | jq ".state.config.experts[] | {name, skills}"
+
+# 4) 运行时到底看得见什么（宿主 skills 服务按层聚合，含 global/host、工作区、skills-manager 等来源）
+curl -s -H "cookie: …" http://<host>:18080/studio-api/skills \
+  | jq '{onDisk, runtime: (.runtimeSkills | {status, complete, count, names: [.skills[].name]})}'
 ```
+
+第 4 步读法（别把两套目录混起来）：
+
+- `onDisk` 只回答「**Studio 自有库**有没有落盘」，面板的「未落盘」判据就是它；
+- `runtimeSkills.status` 才是**运行时注册表**：`ok` = 发现完整；`partial` = 宿主报告 `complete:false`，已观察到的名字仍会列出来（可能不全）；`unavailable` = 宿主没有 `skills` 服务（或没有 `snapshot()`）；`error` = 读取失败，`error.code` 是唯一回显的错误信息（不回显消息，避免带出绝对路径）。
+- 这四种情况 `GET /studio-api/skills` 都是 **200**，不会把技能库一起打成 500；`runtimeSkills` 每条带 `source` / `provider` / `path`，用来解释「`release-merge-mr` 在自有库里没有、但 `skill` 工具能加载」这类现象。省略 `scope` 时只保证全局/host 层，不代表所有工作区、agent 或 preset 级技能。
 
 老库重启时只补**新增**技能，同名的**不覆盖**（用户改过的不许被种子冲掉）；判据在 `src/host/seed.js`：
 `state.seed.applied < seedVersion` 才跑，所以沉淀了新技能就要把 `seeds/experts.json` 的 `seedVersion` 加一。

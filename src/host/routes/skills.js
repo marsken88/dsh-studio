@@ -1,7 +1,8 @@
 import { mineSkillFromCard } from '../skill-mine.js'
 import { skillUsage } from '../skill-usage.js'
+import { readRuntimeSkills } from '../skills-runtime.js'
 
-const INJECTED = ["isSkillName","readJsonBody","sendJson","skillFromMarkdown","skillFromZip","skillsRoot","getSkills"]
+const INJECTED = ["isSkillName","readJsonBody","sendJson","skillFromMarkdown","skillFromZip","skillsRoot","getSkills","getSkillService"]
 let host = {
   isSkillName: () => {},
   readJsonBody: () => {},
@@ -10,6 +11,7 @@ let host = {
   skillFromZip: () => {},
   skillsRoot: () => {},
   getSkills: () => undefined,
+  getSkillService: () => undefined,
 }
 /** 技能库的读写与上传路由。宿主能力由 configureSkillsRoutes() 注入。 */
 export function configureSkillsRoutes(services) {
@@ -53,7 +55,10 @@ if (route.startsWith('/skills')) {
       ok: true,
       root: host.skillsRoot(),
       skills: host.getSkills().list().map(skill => ({ ...skill, usage: usage.get(skill.name) ?? null })),
-      onDisk: await host.getSkills().visibleRoots(),
+      /* 自有库物化目录：只回答「库里这条技能有没有落盘」，语义与前端「未落盘」判据不变。 */
+      onDisk: await host.getSkills().materializedRoots(),
+      /* 宿主 skills 服务的只读核对视图（issue #289）：独立字段，读失败也只是状态，不影响上面两项。 */
+      runtimeSkills: await readRuntimeSkills(host.getSkillService()),
     })
     return true
   }
