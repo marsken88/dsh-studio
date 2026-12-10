@@ -180,7 +180,7 @@ export function seedExperts() {
 /** Fresh default settings. */
 export function defaultConfig() {
   return {
-    schema: 9,
+    schema: 10,
     board: { title: '需求&任务工作空间' },
     /** 角色位白名单：defaultColumns 之外的自定义岗位（运营 / 财务 / 支持…）在这里登记后，列负责人和专家都能选（issue #150）。 */
     roles: [...ROLE_IDS],
@@ -1079,18 +1079,6 @@ export function clearDeletedReferences(tasks, deletedId) {
     }
   }
   return touched
-}
-
-/** 需求编号按年递增：REQ-2026-001。 */
-export function nextRequirementCode(requirements) {
-  const year = new Date().getFullYear()
-  const pattern = new RegExp(`^REQ-${year}-(\\d+)$`)
-  let max = 0
-  for (const req of requirements) {
-    const match = pattern.exec(String(req.code ?? ''))
-    if (match !== null) max = Math.max(max, Number(match[1]))
-  }
-  return `REQ-${year}-${String(max + 1).padStart(3, '0')}`
 }
 
 /** 验收清单的一条：写了什么、谁勾的、什么时候。 */

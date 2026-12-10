@@ -28,7 +28,7 @@ export const MINE_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset=
 export const STATUS_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需求进度</title>
 <style>${PAGE_STYLE}</style></head>
 <body><main style="max-width:560px"><h1>查需求进度</h1><p class="hint">用提交时拿到的需求编号，加联系方式的后四位。</p>
-<label>需求编号</label><input id="code" placeholder="REQ-2026-001">
+<label>需求编号</label><input id="code" placeholder="REQ-2026-FP-001">
 <label>联系方式后四位</label><input id="contact" maxlength="8" placeholder="0000">
 <button id="go">查询</button><div id="out"></div></main>
 <script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='查询中…';try{const r=await fetch(location.pathname.replace(/\/intake\/status$/,'')+'/intake/query',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:document.getElementById('code').value,contact:document.getElementById('contact').value})});const j=await r.json();if(!r.ok)throw new Error(j.error||'查询失败');out.removeAttribute('data-bad');out.innerHTML='<b>'+esc(j.code)+'</b><br>'+esc(j.title)+'<br><span class="kv">状态：'+esc(j.statusLabel)+(j.reviewStatus==='pending'?'（评审中）':j.reviewStatus==='changes_requested'?'（评审打回）':'')+'<br>待确认问题：'+esc(j.openQuestions)+' 条<br>已拆卡：'+esc(j.cards)+' 张（完成 '+esc(j.doneCards)+'）<br>最近更新：'+esc(new Date(j.updatedAt||Date.now()).toLocaleString())+'</span>'}catch(e){out.setAttribute('data-bad','1');out.textContent=e.message}}</script></body></html>`

@@ -6,12 +6,13 @@ import { gapMessage, needsTierPlan, sanitizeTier, testPlanSummary } from './test
 import { pointAcceptanceGap } from './acceptance.js'
 import { BLOCK_UNTIL, blockUntilMet } from './block-until.js'
 import { reviewGate } from './quality.js'
-import { CASE_HTTP_METHODS, ROLE_IDS, STATUS_IDS, STATUSES, nextRequirementCode, normalizePatch, roleIdsOf, sanitizeBaseline, sanitizeCase, sanitizeReqDoc, sanitizeRequirement, sanitizeTestRun, sanitizeUrl, text,
+import { CASE_HTTP_METHODS, ROLE_IDS, STATUS_IDS, STATUSES, normalizePatch, roleIdsOf, sanitizeBaseline, sanitizeCase, sanitizeReqDoc, sanitizeRequirement, sanitizeTestRun, sanitizeUrl, text,
   canonicalAuthor,
   sanitizeCoding,
 } from './domain.js'
 import { qualityTargetFor, sanitizeQuality } from './card-quality.js'
 import { nextCodeForTask } from './task-code.js'
+import { nextRequirementCode } from './requirement-codes.js'
 import { requirementGate, requirementMatrix, requirementProgress } from './requirement-gate.js'
 export { requirementGate, requirementMatrix, requirementProgress }
 import { casesOfTasks, impactSummary } from './impact.js'
@@ -594,7 +595,7 @@ export async function saveRequirement(store, input) {
           ? 'draft'
           : draft.status,
         review: draft.review,
-        code: draft.code.length > 0 ? draft.code : nextRequirementCode(state.requirements),
+        code: draft.code.length > 0 ? draft.code : nextRequirementCode(state.requirements, state.config.projects, draft.project),
         createdAt: now,
         updatedAt: now,
       }
@@ -631,7 +632,7 @@ export async function saveRequirement(store, input) {
        于是 `studio_requirement_save(id, pool=…)` 算完 draft.pool 却**从不赋值** —— 返回「已保存」，
        库里仍是全 0，需求闸门上那条「还没做需求池打分」永远消不掉。 */
     if (input.pool !== undefined) existing.pool = draft.pool
-    if (existing.code.length === 0) existing.code = nextRequirementCode(state.requirements)
+    if (existing.code.length === 0) existing.code = nextRequirementCode(state.requirements, state.config.projects, existing.project)
     /* 逐字段写 history：from → to，by 用调用方给的名字（工具现在也传 by 了）。 */
     const after = snapshotOf(existing)
     const clipped = value => (String(value ?? '').length > 300 ? `${String(value).slice(0, 300)}…` : String(value ?? ''))

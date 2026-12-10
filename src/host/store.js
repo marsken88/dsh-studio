@@ -10,7 +10,7 @@ import {
   STATUS_IDS,
   defaultConfig,
   mergeConfig,
-  nextRequirementCode,
+
   sanitizeArtifacts,
   sanitizeAudit,
   sanitizeBugSource,
@@ -25,6 +25,7 @@ import {
 } from './domain.js'
 import { sanitizeQuality } from './card-quality.js'
 import { migrateRequirementTaskCodes, nextCodeForTask } from './task-code.js'
+import { migrateRequirementCodes, nextRequirementCode } from './requirement-codes.js'
 import { sanitizeMergeGate } from './merge-gate.js'
 import { sanitizeDesign } from './design.js'
 import { sanitizeTestPlan } from './test-plan.js'
@@ -335,7 +336,7 @@ export class StudioStore {
     /* 先给需求补编号，再给挂在需求下的老卡补编号：DEV-001 / TEST-001 各自递增，
        需求卡用「需求编号-NN」（REQ-2026-003-01）。 */
     for (const req of this.state.requirements) {
-      if (req.code.length === 0) req.code = nextRequirementCode(this.state.requirements)
+      if (req.code.length === 0) req.code = nextRequirementCode(this.state.requirements, this.state.config.projects, req.project)
     }
     for (const task of this.state.tasks) {
       if (task.code.length > 0 || task.requirementId.length === 0) continue
@@ -434,6 +435,15 @@ export class StudioStore {
          幂等：已经符合格式的不动；顺序按 createdAt + id，重启多少次结果都一样。 */
       migrateRequirementTaskCodes(this.state.tasks, this.state.requirements)
       this.state.config.schema = 9
+    }
+    if (Number(this.state.config.schema ?? 1) < 10) {
+      /* 需求编号区分项目：挂了项目且项目配了 key 的按项目起号（REQ-2026-FP-001，每个项目每年独立从 001 起），
+         老的全局编号（REQ-2026-019…）按项目重编；没挂项目或项目没配 key 的保持老格式。
+         需求卡编号（<需求编号>-NN）跟着重发一次，不然卡上还是老需求编号。
+         幂等：已是新格式的不动，重启多少次结果都一样。 */
+      migrateRequirementCodes(this.state)
+      migrateRequirementTaskCodes(this.state.tasks, this.state.requirements)
+      this.state.config.schema = 10
     }
   }
 
