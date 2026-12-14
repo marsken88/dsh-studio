@@ -175,8 +175,8 @@ export function DashboardPage({ state, onOpenTask, onOpenBoard, onOpenCases, onO
            不是每次刷新都去问 GitLab —— 说清楚，免得 CI 红了却以为面板没反应。 */
         kpi('流水线失败', risks.pipelineFailed, '以最近一次「从 GitLab 核对」为准', risks.pipelineFailed > 0, 'pipelineFailed'),
         kpi('集成异常', risks.integrationsBroken, '飞书/GitLab/云盘/隔离 · 以最近一次真实调用为准', risks.integrationsBroken > 0, undefined, { tab: 'settings', section: 'health' }),
-        // 强制放行是逃生舱：30 天内用超了就摆在这里，别让它变成默认操作。
-        kpi('强制放行', risks.overrideOver ?? 0, `近 30 天 · 上限 ${risks.overrideMax ?? 3} 次`, (risks.overrideOver ?? 0) > 0, undefined, { tab: 'analytics' }),
+        // 强制放行是逃生舱：30 天内真实绕过（不含返工/验证卡的门禁误报）用超了就摆在这里，别让它变成默认操作。
+        kpi('强制放行', risks.overrideOver ?? 0, `近 30 天 · 真实绕过 ${risks.overrideBypass ?? 0} / 上限 ${risks.overrideMax ?? 3} 次`, (risks.overrideOver ?? 0) > 0, undefined, { tab: 'analytics' }),
         kpi('AI 在跑', ai.running, `今天派单 ${ai.todayRuns} 次`, false, undefined, { tab: 'settings', section: 'health' }),
       ),
     ),

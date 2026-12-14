@@ -173,7 +173,7 @@ export function AnalyticsPage({ state, onOpenTask, onFixPrices }) {
   const kpi = (label, value, hint, warn) => h(StatCard, { label, value, hint, warn: warn === true })
   /* 强制放行：门禁说不行、有人（或某个 agent）硬推的每一次。
      这些不是 bug，是必须被看见的例外 —— 以前只写进 history 一句话，效能页完全看不到。 */
-  const ov = data.overrides ?? { total: 0, cards: 0, requirements: 0, noReason: 0, byPerson: [], list: [] }
+  const ov = data.overrides ?? { total: 0, cards: 0, requirements: 0, noReason: 0, byCategory: { rework: 0, verification: 0, bypass: 0 }, byPerson: [], list: [] }
   /* 自动化率：已交付需求里「一次人工介入都没有」的占比。没人介入不代表质量好，但它是产品定义第 13 条。 */
   const au = data.automation ?? { rate: null, untouched: 0, delivered: 0, perRequirement: [] }
   const gate = data.gate ?? { cards: 0, firstPass: 0, rate: null, bounced: [] }
@@ -555,6 +555,12 @@ export function AnalyticsPage({ state, onOpenTask, onFixPrices }) {
           const key = item.reason === '' ? '（没写原因）' : String(item.reason)
           groups.set(key, (groups.get(key) ?? 0) + 1)
         }
+        const oc = ov.byCategory ?? { rework: 0, verification: 0, bypass: 0 }
+        const ocRework = Number(oc.rework) || 0
+        const ocVerification = Number(oc.verification) || 0
+        const ocBypass = Number(oc.bypass) || 0
+        const misreported = ocRework + ocVerification
+        const ocLabel = { rework: '返工回退', verification: '验证卡', bypass: '真实绕过' }
         const topGroups = [...groups.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
         const samples = ov.list.slice(0, 5)
         const rest = ov.list.slice(5)
@@ -565,15 +571,16 @@ export function AnalyticsPage({ state, onOpenTask, onFixPrices }) {
           ...(item.kind === 'card' && typeof onOpenTask === 'function'
             ? { role: 'button', tabIndex: 0, 'data-override-open': item.id, onClick: () => onOpenTask(item.id), onKeyDown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpenTask(item.id) } } }
             : {}),
-        }, `${item.kind === 'card' ? '卡' : '需求'} ${item.code || item.id} ${item.title} · ${item.by || '（没记签名人）'} · ${fmtTime(item.at)} — ${item.reason === '' ? '（没写原因）' : item.reason}`)
+        }, `[${ocLabel[item.category] ?? '真实绕过'}] ${item.kind === 'card' ? '卡' : '需求'} ${item.code || item.id} ${item.title} · ${item.by || '（没记签名人）'} · ${fmtTime(item.at)} — ${item.reason === '' ? '（没写原因）' : item.reason}`)
         return h('div', { className: `${PANEL}`, 'data-analytics-panel': 'overview', 'data-override-panel': '' },
           h('div', { className: PANEL_HEAD },
             `${ov.overLimit ? '超限 · ' : ''}强制放行 ${ov.total} 次`,
-            h('span', { className: HINT }, `卡 ${ov.cards} · 需求 ${ov.requirements}${ov.noReason > 0 ? ` · ${ov.noReason} 次没写原因` : ''}（区间内）`)),
+            h('span', { className: HINT }, `卡上 ${ov.cards} 次 · 需求上 ${ov.requirements} 次${ov.noReason > 0 ? ` · ${ov.noReason} 次没写原因` : ''}（区间内）`)),
           ov.overLimit
-            ? h('div', { className: 'px-4 pt-2 text-caption-1-regular text-text-error-primary' }, `本区间已用 ${ov.total} 次，上限是每区间 ${ov.max} 次：这个口子用得太勤了，先看看下面每一次是不是真的必要`)
+            ? h('div', { className: 'px-4 pt-2 text-caption-1-regular text-text-error-primary' }, `真实绕过 ${ocBypass} 次，超过上限每区间 ${ov.max} 次：这个口子用得太勤了，先把下面标为「真实绕过」的记录逐条看一遍`)
             : null,
           h('div', { className: PANEL_BODY },
+            h('div', { className: FOOT + ' !mt-0', 'data-override-breakdown': '' }, `真实绕过 ${ocBypass} 次 · 返工回退 ${ocRework} 次 · 纯验证卡 ${ocVerification} 次；超限按「真实绕过」计算（上限 ${ov.max ?? 3} 次）${misreported > 0 ? '；返工/验证卡属于门禁误报，不是绕过质量闸门' : ''}`),
             h('div', { className: FOOT + ' !mt-0' }, `AI 推 ${ov.byAgent ?? 0} 次 · 人推 ${ov.byHuman ?? 0} 次${(ov.byUnknown ?? 0) > 0 ? ` · 没记签名人 ${ov.byUnknown} 次` : ''}${(ov.byPerson ?? []).length > 0 ? ' · 谁放的：' + ov.byPerson.map(item => `${item.by} ${item.count} 次`).join('、') : ''}`),
             topGroups.length === 0
               ? null
