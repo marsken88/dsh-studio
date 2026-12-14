@@ -334,8 +334,8 @@ GitHub Actions（`.github/workflows/release.yml`）会依次：校验 tag 与 `p
 | --- | --- | --- |
 | 澄清 | 三问必答（有没有服务端 / 鉴权谁做 / 交付边界） | **拦**：答不完拆不了卡 |
 | **拆卡** | 功能点没有**可判定的验收条件**（只写了「体验良好」不算） → **拦**（默认开，`config.requirementGate.requireAcceptance=false` 才关）。报错会点名是哪个功能点；产品用 `points[].acceptance` 补齐 | **拦**：没有验收条件，研发只能猜、测试只能编 |
-| 设计 | 评审通过但**没定案**（多稿里没指认哪一稿），或一稿都没有；**或评审人就是稿子的作者（自审）** | **拦**：先把稿放进去、指认一稿、让**另一位**评审人下 approved（`override` 可强推）。**默认开**（`config.design.enabled=false` 才关；关着时推进会在卡历史里留痕） |
-| **评审** | 进「待测试」时代码评审还没结论（**默认开**，`config.reviewGate.enabled=false` 才关；关了会在看板顶部挂提示、设置页显示「已关闭」） | **拦**：改完先让评审人用 `studio_task_coding action=review` 给结论（`override` 可强推） |
+| 设计 | 评审通过但**没定案**（多稿里没指认哪一稿），或一稿都没有；**或评审人就是稿子的作者（自审）** | **拦**：先把稿放进去、指认一稿、让**另一位**评审人下 approved（`override` 可强推）。**默认开**（`config.design.enabled=false` 才关；关着时推进会在卡历史里留痕）；**返工回退到开发列不重跑本闸门**（列序往回走不算首次准入） |
+| **评审** | 进「待测试」时代码评审还没结论（**默认开**，`config.reviewGate.enabled=false` 才关；关了会在看板顶部挂提示、设置页显示「已关闭」）；**无代码可评审的纯验证/文档卡**（无 `coding`、无 worktree、非代码卡类型，且历史没进过开发/评审）不要求代码评审 | **拦**：改完先让评审人用 `studio_task_coding action=review` 给结论（`override` 可强推）；返工回退到开发列不重跑本闸门 |
 | **用例** | 代码/测试类卡（开发/测试/缺陷）**一条用例都没有** → **拦**（默认开，`config.caseGate.enabled=false` 才关；关掉后仍 warning） |
 | **三层测试** | 代码/测试类卡上**单元 / 集成 / 端到端**三条线里，某条既没有可执行用例、也没有在测试计划里写明「不适用 + 理由」→ **拦**（默认开，`config.caseGate.tiers=false` 才关）。缺口在卡片正面与抽屉「测试」页都看得见；用例的 `tier` 可不填，按断言推断 |
 | 拆卡 | 说有后端，但功能点没有一条讲接口 / 数据表 / 鉴权 | 提示 |
@@ -476,4 +476,3 @@ GitHub Actions（`.github/workflows/release.yml`）会依次：校验 tag 与 `p
 ## 许可证
 
 Apache-2.0，见 [LICENSE](LICENSE)。仓库里不含公司数据，配置示例里的地址 / token / 主机名都是占位值。
-

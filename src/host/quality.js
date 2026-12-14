@@ -9,6 +9,32 @@ import { STATUS_IDS } from './domain.js'
 
 const order = new Map(STATUS_IDS.map((id, index) => [id, index]))
 
+/** 这次换列是不是往回退（返工），例如 review → dev、test → dev。
+ *  准入闸门只该拦「第一次向前进」，返工回退不应再要求一遍设计/代码评审，否则正常流转只能靠 override 绕行。 */
+export function isBackwardMove(fromStatus, nextStatus) {
+  const from = order.get(String(fromStatus ?? ''))
+  const to = order.get(String(nextStatus ?? ''))
+  return from !== undefined && to !== undefined && to < from
+}
+
+const CODE_LIKE_TASK_TYPES = new Set(['dev', 'bug', 'test'])
+
+/** 进「待测试」前是否真的有代码可评审。
+ *  代码类卡、有执行记录/工作树、或已经进过开发/评审的卡仍然要代码评审；
+ *  只有从未碰过代码的纯验证/文档卡才豁免，堵住「把研发卡当验证卡放過去」的口子。 */
+export function needsCodeReview(task) {
+  if (task?.coding !== null && task?.coding !== undefined) return true
+  if (task?.worktree !== null && task?.worktree !== undefined) return true
+  if (CODE_LIKE_TASK_TYPES.has(String(task?.type ?? ''))) return true
+  const status = String(task?.status ?? '')
+  if (status === 'dev' || status === 'review') return true
+  const history = Array.isArray(task?.history) ? task.history : []
+  return history.some(entry => {
+    const seen = String(entry?.status ?? '')
+    return seen === 'dev' || seen === 'review'
+  })
+}
+
 /** 这张卡有没有返工，以及为什么。 */
 export function taskRework(task) {
   const reasons = []
