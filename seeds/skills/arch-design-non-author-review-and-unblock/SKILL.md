@@ -15,7 +15,7 @@ tags: studio, design-review, architect, unblock
 ```bash
 # 1) 关键断言逐条在两边 grep，看哪边有
 grep -n "OVERSELL_AUTO_SWEEP_ENABLED\|40410\|17.1" <磁盘稿>
-# 2) 副本正文从 studio_task_get 的 artifacts[0].content 取，比对关键字而非字数
+# 2) 副本正文用 studio_task_get({id, artifactId}) 取（默认精简视图没有 content），比对关键字而非字数
 ```
 判据：**以 drafts[].link 指向的磁盘稿为评审与实现基准**，在评审意见里点名副本落后哪几处，要求作者 re-sync；**不要自己去覆盖作者的交付物**（越界），也不要因为副本旧就 changes_requested（那是同步卫生问题，不是设计缺陷）。
 

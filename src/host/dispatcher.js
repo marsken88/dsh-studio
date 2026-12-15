@@ -15,6 +15,7 @@ import { compactTight, compactionAvailability, dispatcherDeps, healContexts } fr
 import { planDispatch } from './dispatch-order.js'
 import { emitEvent } from './events.js'
 import { runAutoComplete } from './auto-accept.js'
+import { enforceTaskBudget } from './budget-runtime.js'
 import { loadTeamMemory, teamMemoryBlock } from './team-memory.js'
 import { STUDIO_WORKSPACE_TITLE, dispatchDirFor, projectContext, workspaceAttachPlan } from './dispatch-cwd.js'
 import { mkdir, readdir, rename, stat } from 'node:fs/promises'
@@ -23,7 +24,6 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 // 派单引擎：一卡一会话、槽位限流、幂等投递、SLA 升级。
 // 需要宿主能力的少数几处走 configureDispatcher() 注入，避免这里反过来依赖 index.js。
-
 let host = {}
 
 /* 挂进工作区的重试间隔：刚 create 的会话头部落盘有个先后，第一次读不到就等一会儿再试。 */
@@ -964,6 +964,7 @@ export class Dispatcher {
 
   /** 派一次并把成败记进卡：tick 的首轮与「催派」共用这一段。 */
   async dispatchCard(task, column, key, extra = {}) {
+    if (await enforceTaskBudget(this.store, task) !== null) return
     if (extra.nudge === true) {
       await this.appendHistory(task.id, `AI 上一轮结束了但卡片没换列，冷却时间到，再派一次（第 ${Number(task.dispatch?.attempts ?? 0) + 1} 次）`)
     }
@@ -1172,8 +1173,8 @@ export class Dispatcher {
   }
 
   async launch(task, column, key, extra = {}) {
-    const config = this.store.snapshot().config
-    const cfg = config.agents
+    const budget = await enforceTaskBudget(this.store, task); if (budget !== null) throw new Error(budget.reason ?? '成本预算到上限，已停止派单')
+    const config = this.store.snapshot().config, cfg = config.agents
     const resolved = extra.owner !== undefined
       ? resolveOwner(config, extra.owner)
       : ownerFor(config, task, column, this.loadByExpert(), this.store.snapshot())
@@ -1983,7 +1984,7 @@ export function buildExpertPrompt(task, expert, column, config, team, instructio
     expert.prompt ? `工作要求（来自管理员配置）：\n${expert.prompt}` : `你的职责：${ROLE_BRIEF[expert.role] ?? ROLE_BRIEF[expert.id] ?? '按卡上的要求推进工作。'}`,
     '',
     '工作方式：',
-    `1. 先用 studio_task_get 读取这张卡的完整内容（id=${task.id}）。`,
+    `1. 先用 studio_task_get 读取这张卡（id=${task.id}）：默认是精简视图（清单/用例/最近评论都在，省略大段正文）；需要原始全文或单个交付物正文再传 full:true / artifactId / includeArtifactContent。`,
     '2. 需要改代码时在工作目录内操作，改动要小步、可验证。',
     '3. 每一步结束用 studio_task_comment 留下证据：结论、改动文件、执行过的命令与结果。交接给下一棒之前，用 studio_task_update 的 handoff 写清决策 / 假设 / 未决 / 风险 / 影响面，别让下一棒只能翻评论猜。',
     `   调用时 author 一律填你自己的名字「${expert.name}」，看板靠它把人和 AI 的发言分开显示。`,
@@ -1995,4 +1996,3 @@ export function buildExpertPrompt(task, expert, column, config, team, instructio
       : '7. 只处理这一张卡，不要顺手改别的卡；做完就停，不要空转。',
   ].filter(line => line !== '').join('\n')
 }
-

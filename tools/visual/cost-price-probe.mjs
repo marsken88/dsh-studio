@@ -190,6 +190,16 @@ try {
   check('跳到设置 → 成本与预算', settings.housing === true)
   check('价目表里补上了那两行', settings.models.length === 2, settings.models.join(','))
   check('提示了是从效能页带过来的', settings.hint.includes('带过来 2 个'), settings.hint.slice(0, 50))
+  const hard = await page.evaluate(() => {
+    const section = document.querySelector('[data-section="hard-budget"]')
+    return {
+      text: section?.textContent ?? '',
+      inputs: [...(section?.querySelectorAll('input') ?? [])].map(node => node.value),
+    }
+  })
+  check('成本与预算里有单卡/所属需求的 Token 与金额硬预算四格',
+    ['单卡 Token 上限', '单卡金额上限', '所属需求 Token 上限', '需求金额上限'].every(label => hard.text.includes(label)) && hard.inputs.length === 4 && hard.inputs.every(value => value === '0'),
+    `inputs=${hard.inputs.join(',')}`)
   check('页面没有 pageerror', errors.length === 0, errors.join(' | '))
   await page.screenshot({ path: join(REPO, 'tmp', 'cost-price-probe.png') })
 } catch (error) {

@@ -58,13 +58,20 @@ export function parseSessionName(name) {
   return { taskId: match[1], expert: match[2] }
 }
 
-async function readFileUsage(file) {
+async function readFileUsage(file, errors, meta = {}) {
   let mtimeMs = 0
-  try { mtimeMs = (await stat(file)).mtimeMs } catch { return null }
+  try { mtimeMs = (await stat(file)).mtimeMs } catch (cause) {
+    if (cause?.code !== 'ENOENT' && Array.isArray(errors)) errors.push({ file, ...meta, message: String(cause?.message ?? cause).slice(0, 200) })
+    return null
+  }
   const cached = CACHE.get(file)
   // 缓存命中也要带上 at：漏了它，界面上的「最近一次会话」会显示成 —
-  if (cached !== undefined && cached.mtimeMs === mtimeMs) return { ...cached, at: cached.mtimeMs }
+  if (cached !== undefined && cached.mtimeMs === mtimeMs) {
+    if (cached.error !== undefined && Array.isArray(errors)) errors.push({ file, ...meta, message: cached.error })
+    return { ...cached, at: cached.mtimeMs }
+  }
   let usage = []
+  let error = ''
   let counts = { turns: 0, toolCalls: 0, retries: 0, contextWindow: 0, model: '', title: '' }
   const volume = { user: 0, assistant: 0, tool: 0, other: 0 }
   try {
@@ -100,32 +107,50 @@ async function readFileUsage(file) {
         else volume.other += line.length
       }
     }
-  } catch {
-    // 没装 zstd 或者文件坏了：当作读不到，不抛，页面上显示未知
+  } catch (cause) {
+    // 没装 zstd 或者文件坏了：当次不抛，但成本预算要能知道「读不到」而不是「用量为 0」。
+    error = String(cause?.message ?? cause ?? '读取失败').slice(0, 200)
     usage = []
   }
-  CACHE.set(file, { mtimeMs, usage, counts, volume })
-  return { usage, counts, volume, at: mtimeMs }
+  CACHE.set(file, { mtimeMs, usage, counts, volume, ...(error === '' ? {} : { error }) })
+  if (error !== '' && Array.isArray(errors)) errors.push({ file, ...meta, message: error })
+  return { usage, counts, volume, at: mtimeMs, ...(error === '' ? {} : { error }) }
+}
+
+/**
+ * 扫一遍所有 studio-* 会话，同时返回读不出来的日志（成本硬预算用它对账）。
+ * /costs 仍只消费 sessions（旧行为不变）；预算闸门消费 errors，读不到时 fail-closed。
+ */
+export async function collectSessionUsageReport(root = sessionsRoot()) {
+  const out = []
+  const errors = []
+  let workspaces = []
+  try { workspaces = await readdir(root) } catch (cause) {
+    if (cause?.code !== 'ENOENT') errors.push({ file: root, taskId: '', adHoc: false, message: String(cause?.message ?? cause).slice(0, 200) })
+    return { sessions: out, errors }
+  }
+  for (const workspace of workspaces) {
+    const dir = join(root, workspace)
+    let entries = []
+    try { entries = await readdir(dir) } catch (cause) {
+      if (cause?.code !== 'ENOENT') errors.push({ file: dir, taskId: '', adHoc: false, message: String(cause?.message ?? cause).slice(0, 200) })
+      continue
+    }
+    for (const entry of entries) {
+      const parsed = parseSessionName(entry)
+      if (parsed === null) continue
+      const file = join(dir, entry, 'session.v4.jsonl.zstd')
+      const read = await readFileUsage(file, errors, { taskId: parsed.taskId, adHoc: parsed.adHoc === true })
+      if (read === null || read.error !== undefined || read.usage.length === 0) continue
+      out.push({ taskId: parsed.taskId, expert: parsed.expert, adHoc: parsed.adHoc === true, at: read.at, title: read.counts.title, usage: read.usage, counts: read.counts, volume: read.volume, file })
+    }
+  }
+  return { sessions: out, errors }
 }
 
 /** 扫一遍所有 studio-* 会话，返回 [{ taskId, expert, at, usage }]。 */
 export async function collectSessionUsage(root = sessionsRoot()) {
-  const out = []
-  let workspaces = []
-  try { workspaces = await readdir(root) } catch { return out }
-  for (const workspace of workspaces) {
-    const dir = join(root, workspace)
-    let entries = []
-    try { entries = await readdir(dir) } catch { continue }
-    for (const entry of entries) {
-      const parsed = parseSessionName(entry)
-      if (parsed === null) continue
-      const read = await readFileUsage(join(dir, entry, 'session.v4.jsonl.zstd'))
-      if (read === null || read.usage.length === 0) continue
-      out.push({ taskId: parsed.taskId, expert: parsed.expert, adHoc: parsed.adHoc === true, at: read.at, title: read.counts.title, usage: read.usage, counts: read.counts, volume: read.volume, file: join(dir, entry, 'session.v4.jsonl.zstd') })
-    }
-  }
-  return out
+  return (await collectSessionUsageReport(root)).sessions
 }
 
 /**

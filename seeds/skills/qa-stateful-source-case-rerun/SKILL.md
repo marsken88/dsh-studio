@@ -10,7 +10,7 @@ tags: qa, login-lockout, rerun, flaky-prevention
 bug 卡进「待测试」，平台把来源用例重置为待执行，要求「复跑来源用例确认后关缺陷」时。典型：登录锁定 a4「第 6 次 423」，用例只断言第 6 次，而被测服务（8787）跑的是**内存计数**实现。
 
 ## 铁律
-1. **先读来源用例定义**，别直接 `studio_test_run`。父卡 `/task/parts` 或 `studio_task_get` 里看 `http.steps`：
+1. **先读来源用例定义**，别直接 `studio_test_run`。父卡 `/task/parts` 或 `studio_task_get(...{full:true})`（默认视图省略 `http.steps`）里看 `http.steps`：
    - 单步、body 固定 `user07/wrong-password`、expect 423 → **有状态**，依赖账号已锁定。
    - 多步阶梯（5×401 → 423）→ 自包含，可直接跑。
 2. **查部署物锁定存储**：`grep -n "login_attempt\|loginFailures\|Map" server/app.mjs`。

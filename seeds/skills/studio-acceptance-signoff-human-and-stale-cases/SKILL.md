@@ -9,7 +9,7 @@ tags: studio, acceptance, signoff, bugfix, security
 
 ## 0. 收口顺序（照这个走）
 
-1. `studio_task_get` 读 handoff / 清单 / 用例 / 交付物；`studio_requirement_get` 读 points + docs + matrix（响应很大，`docs[]` 在响应头部，后面会 spill 到临时文件）。
+1. `studio_task_get` 默认返回 handoff / 清单 / 用例索引 / 交付物元数据；`studio_requirement_get` 默认返回 points + matrix + progress（文档与交付物正文被省掉，需要时显式传 `full:true` / `artifactId`）。
 2. 产品侧未决（例：「p2 a2 缺一句口径」）先写 `studio_requirement_doc(kind=prd)`，**必须回读 `docs[].content`**——`action=update` 会静默不生效，要改就 `remove` + 重新 `add`。
 3. 写完**立刻 `studio_test_run` 重跑本卡用例**（见 §2，否则证据变 stale）。
 4. `studio_task_artifact(kind=report, stage=accept, content=…)` 记验收结论（逐条判定表 + 自己跑的命令输出 + 上游未决回应 + 遗留）；拿返回的云盘链接贴评论。

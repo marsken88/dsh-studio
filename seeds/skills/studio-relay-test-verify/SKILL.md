@@ -11,7 +11,7 @@ tags: studio, qa, test, 纯函数, dsh-studio
 
 ## 1. 开工顺序（先证伪再点头）
 
-1. `studio_task_get` 读全量：`handoff` 五段 + `checklist` + `cases` + `coding`（含 `unitTests`、`commits`、`files`）。
+1. `studio_task_get` 默认精简视图：`handoff`、`checklist`、`cases` 索引与 `coding` 都在；需要看用例的 `http`/`shell` 定义或完整 `lastRun` 时传 `full:true`。
 2. 直接读源码 + `git diff <基线> <提交>`：看改动是否真在登记的文件里、单测数对不对得上、既有断言有没有被削。
 3. 跑红/绿证据前先确认入口：
    - 沙箱里 `npm test` / `node --test` 会 `spawn EPERM (errno -4048)`（node --test 要 spawn 子进程）；

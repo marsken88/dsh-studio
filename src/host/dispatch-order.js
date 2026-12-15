@@ -123,8 +123,11 @@ export function planDispatch(holder, tasks, options = {}) {
   for (const task of balanceByAgent(queue, agentOf)) {
     const agent = agentOf(task)
     const used = (budget.get(agent) ?? 0) + (live.get(agent) ?? 0)
-    if (used >= share) continue
-    budget.set(agent, (budget.get(agent) ?? 0) + 1)
+    const blocked = task?.blocked !== null && task?.blocked !== undefined
+    /* 阻塞卡留给 tick 去判「条件型阻塞是否自动解除」，但**不占并发额度**：
+       否则一个专家排在前面的预算/系统阻塞卡会把他的其它可派卡一起饿死。 */
+    if (!blocked && used >= share) continue
+    if (!blocked) budget.set(agent, (budget.get(agent) ?? 0) + 1)
     out.push(task)
   }
   return out

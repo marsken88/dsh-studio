@@ -24,6 +24,7 @@ import { appendPointAcceptance } from './acceptance.js'
 import { skillUsage, skillUsageLine } from './skill-usage.js'
 import { mergeGateFor, mergeGateLine } from './merge-gate.js'
 import { REQUIRED_TIERS, TIER_LABEL, applyTierDeclarations, gapMessage, planLine, sanitizeTier, testPlanSummary, tierOf } from './test-plan.js'
+import { requirementToolView, taskToolView } from './tool-views.js'
 const INJECTED = ["activeDispatcher","activeSkills","addAssertedCases","addDraftCases","applyConfig","auditSummary","buildAnalytics","buildMetrics","burndownReport","checkToolAccess","createTask","getDefaultModel","getLlm","markDuplicate","mergeMergeRequest","publicConfig","publishMergeGate","recordAudit","releaseGate","releaseNotes","skillsRoot","taskLine","toolLevel","toolOperator","upsertById","workloadReport"]
 let host = {
   activeDispatcher: () => {},
@@ -317,19 +318,15 @@ export function registerTools(ctx, store) {
 
   register(defineStudioTool({
     name: 'studio_requirement_get',
-    description: 'Read one requirement with its full rollup: tasks by column and type, checklist progress, test cases, artifacts and merge requests.',
-    parameters: { id: { type: 'string', required: true, description: '需求 id' } },
+    description: 'Read one requirement with rollup. Default compact view: points, matrix, progress, task metadata, artifact metadata, docs metadata (no bodies). Use full:true for all docs/artifacts/raw tasks; docId, artifactId or includeArtifactContent for bodies.',
+    parameters: { id: { type: 'string', required: true, description: '需求 id' }, full: { type: 'boolean', description: 'Full rollup: all documents, artifact bodies and raw tasks.' }, docId: { type: 'string', description: 'Include just this requirement document body.' }, includeArtifactContent: { type: 'boolean', description: 'Include all artifact bodies.' }, artifactId: { type: 'string', description: 'Include just this artifact body.' }, commentLimit: { type: 'number', description: 'Recent comments (default 6).' }, historyLimit: { type: 'number', description: 'Recent history entries (default 5).' } },
     async execute(args) {
       await store.ready
       const snapshot = store.snapshot(), target = resolveRequirement(snapshot, args.id)
       if (target === undefined) throw new Error(requirementRefHint(snapshot, args.id))
       const rollup = requirementRollup(snapshot, target.id)
       if (rollup === undefined) throw new Error(requirementRefHint(snapshot, args.id))
-      return {
-        ...rollup,
-        matrix: requirementMatrix(store.snapshot(), rollup.requirement),
-        progress: requirementProgress(store.snapshot(), rollup.requirement),
-      }
+      return requirementToolView({ ...rollup, matrix: requirementMatrix(snapshot, rollup.requirement), progress: requirementProgress(snapshot, rollup.requirement) }, args)
     },
   }))
 
@@ -660,13 +657,13 @@ export function registerTools(ctx, store) {
 
   register(defineStudioTool({
     name: 'studio_task_get',
-    description: 'Read one work-board task in full: requirement, artifacts, GitLab links, comments and status history.',
-    parameters: { id: { type: 'string', required: true, description: 'Task id, e.g. t-1a2b3c4d' } },
+    description: 'Read one task. Default compact view: checklist, cases, recent comments/history, artifact metadata (no bodies). Use full:true for raw record; artifactId or includeArtifactContent for artifact bodies.',
+    parameters: { id: { type: 'string', required: true, description: 'Task id, e.g. t-1a2b3c4d' }, full: { type: 'boolean', description: 'Raw record: all comments, history, artifact bodies, testRuns and insight.' }, includeArtifactContent: { type: 'boolean', description: 'Include all artifact bodies.' }, artifactId: { type: 'string', description: 'Include just this artifact body.' }, commentLimit: { type: 'number', description: 'Recent comments (default 8).' }, historyLimit: { type: 'number', description: 'Recent history entries (default 5).' }, feedLimit: { type: 'number', description: 'Feed entries (default 0).' } },
     async execute(args) {
       await store.ready
       const task = store.snapshot().tasks.find(t => t.id === args.id)
       if (task === undefined) throw new Error(`no task ${args.id}`)
-      return task
+      return taskToolView(task, args)
     },
   }))
 

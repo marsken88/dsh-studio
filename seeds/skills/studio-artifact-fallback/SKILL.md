@@ -21,7 +21,7 @@ Error: Cannot read properties of undefined (reading 'length')
 ## 症状变体：artifact 建了但 `content` 是空壳（t-70bca688 实测）
 `Error: recordAudit is not defined` 之后回读：artifact 的 `kind/title/ref/stage/by` 都对，**正文长度 0** —— 不是 add 失败，是正文没落库。
 
-- `/studio-api/state` 里 **`content` 被剥离成空串**，只看 `contentLength`；要看正文必须用 `studio_task_get`（它返回完整 content）。别拿 state 的 `"content":""` 当"没写进去"的证据。
+- `/studio-api/state` 里 **`content` 被剥离成空串**，只看 `contentLength`；要看正文用 `studio_task_get({id, artifactId})`（或 `full:true` / `includeArtifactContent:true`）——默认精简视图不返回正文。别拿 state 的 `"content":""` 当"没写进去"的证据。
 - 回填只需一次 `POST /studio-api/task/artifact`，`action=update` + `artifactId` + `patch.content`（+ 顺手补 `ref` 指向本地 md 全文），**不要重新 add**（会多一条重复交付物）：
   ```bash
   python3 - <<'PY'
