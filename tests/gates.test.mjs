@@ -176,6 +176,90 @@ test('同列提交不是一次推进：不清阻塞、不重跑设计/评审门�
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('门禁方向与纯验证卡：返工回退不算首次准入，无代码的验证卡不要求代码评审', async () => {
+  const { isBackwardMove, needsCodeReview } = await import('../src/host/quality.js')
+  assert.equal(isBackwardMove('review', 'dev'), true, '评审打回开发是返工回退')
+  assert.equal(isBackwardMove('test', 'dev'), true, '测试失败退回开发是返工回退')
+  assert.equal(isBackwardMove('dev_ready', 'dev'), false, '首次进开发不是回退')
+  assert.equal(isBackwardMove('review', 'test'), false, '评审进测试是前进')
+
+  const verification = { coding: null, worktree: null, type: 'requirement', status: 'clarify', history: [{ status: 'clarify' }] }
+  assert.equal(needsCodeReview(verification), false, '从没碰过代码的纯验证卡不需要代码评审')
+  assert.equal(needsCodeReview({ ...verification, history: [{ status: 'review' }] }), true, '历史进过评审的卡仍要评审')
+  assert.equal(needsCodeReview({ ...verification, worktree: { path: '/tmp/wt' } }), true, '有工作树就按代码卡处理')
+  assert.equal(needsCodeReview({ ...verification, type: 'bug' }), true, '缺陷卡仍要评审')
+  assert.equal(needsCodeReview({ ...verification, coding: { agent: '开发工程师' } }), true, '有执行记录就按代码卡处理')
+})
+
+test('返工回退不被设计闸门拦：review/test → dev 可无 override 退回，向前推进仍照旧拦', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-rework-gate-'))
+  const store = new StudioStore(join(dir, 'state.json'), { dbFile: join(dir, 'state.db'), secrets: new SecretStore(join(dir, '.secrets.json')) })
+  const card = (extra = {}) => ({
+    id: 't-rework', code: 'REQ-2026-099-01', title: '返工回退', status: 'review', role: 'architect',
+    type: 'requirement', requirementId: '', checklist: [], artifacts: [], comments: [], cases: [], history: [],
+    design: null, coding: { agent: '开发工程师', review: { status: 'approved', by: '架构师', at: 1, note: 'ok' } }, blocked: null, ...extra,
+  })
+  try {
+    await store.ready
+    await store.mutate(state => {
+      state.config.design = { enabled: true, columns: ['dev'] }
+      state.tasks.push(card())
+    })
+    // review → dev：设计记录为空也不拦截，历史里不留 override。
+    const back = await updateTask(store, 't-rework', { status: 'dev', by: '开发工程师' })
+    assert.equal(back.status, 'dev')
+    assert.equal(back.history.some(entry => String(entry.note ?? '').startsWith('override：')), false)
+    assert.equal(store.snapshot().tasks.find(task => task.id === 't-rework').override, undefined)
+
+    // 回退后再往前走，评审闸门照旧生效：pending 不能直接进测试。
+    await store.mutate(state => {
+      const task = state.tasks.find(item => item.id === 't-rework')
+      task.status = 'review'
+      task.coding = { agent: '开发工程师', review: { status: 'pending', by: '', at: 0, note: '' } }
+    })
+    await assert.rejects(() => updateTask(store, 't-rework', { status: 'test' }), /进测试被拦/, '返工后的向前推进仍要评审')
+
+    // 首次进开发仍要设计定案：dev_ready → dev 没有设计记录照旧被拦。
+    await store.mutate(state => {
+      state.tasks.push(card({
+        id: 't-forward', code: 'REQ-2026-099-02', status: 'dev_ready', design: null,
+        history: [{ at: 1, by: 'agent', status: 'dev_ready' }],
+      }))
+    })
+    await assert.rejects(() => updateTask(store, 't-forward', { status: 'dev' }), /进开发被拦/, '首次进开发的设计闸门不能被放松')
+  } finally {
+    store.db?.close?.()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('纯验证卡进 test 不要求代码评审；带代码风险/缺记录的卡仍拦', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-verification-review-gate-'))
+  const store = new StudioStore(join(dir, 'state.json'), { dbFile: join(dir, 'state.db'), secrets: new SecretStore(join(dir, '.secrets.json')) })
+  const base = {
+    code: 'REQ-2026-099-03', requirementId: '', checklist: [], artifacts: [], comments: [], cases: [], blocked: null,
+    design: null, worktree: null, coding: null, type: 'requirement', role: 'product',
+  }
+  try {
+    await store.ready
+    await store.mutate(state => {
+      state.tasks.push(
+        { ...base, id: 't-verify', title: '纯验证卡', status: 'clarify', history: [{ at: 1, by: 'agent', status: 'clarify' }] },
+        { ...base, id: 't-bug', code: 'BUG-099', title: '缺陷卡', status: 'clarify', type: 'bug', history: [{ at: 1, by: 'agent', status: 'clarify' }] },
+        { ...base, id: 't-reviewed', title: '历史进过评审', status: 'clarify', history: [{ at: 1, by: 'agent', status: 'review' }, { at: 2, by: 'agent', status: 'clarify' }] },
+      )
+    })
+    const verified = await updateTask(store, 't-verify', { status: 'test', by: '测试工程师' })
+    assert.equal(verified.status, 'test', '纯验证卡可以进测试')
+
+    await assert.rejects(() => updateTask(store, 't-bug', { status: 'test' }), /进测试被拦/, '缺陷卡没有评审仍被拦')
+    await assert.rejects(() => updateTask(store, 't-reviewed', { status: 'test' }), /进测试被拦/, '进过评审的卡没有评审结论仍被拦')
+  } finally {
+    store.db?.close?.()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 test('准出：只有标题、又没有链接的交付物要拦（有链接的只提示）', () => {
   const hollow = { ...baseCard, artifacts: [{ kind: 'doc', title: '接口说明', ref: '', content: '', status: 'ready' }] }
   assert.equal(blocked(gate(hollow), '只有标题、也没有链接'), true, '读不到内容的交付物不能算交付')

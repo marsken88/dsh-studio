@@ -5,7 +5,7 @@ import { COVERAGE_TARGET, coverageStrength, draftCasesFromCriteria, isExecutable
 import { gapMessage, needsTierPlan, sanitizeTier, testPlanSummary } from './test-plan.js'
 import { pointAcceptanceGap } from './acceptance.js'
 import { BLOCK_UNTIL, blockUntilMet } from './block-until.js'
-import { reviewGate } from './quality.js'
+import { isBackwardMove, needsCodeReview, reviewGate } from './quality.js'
 import { CASE_HTTP_METHODS, ROLE_IDS, STATUS_IDS, STATUSES, nextRequirementCode, normalizePatch, roleIdsOf, sanitizeBaseline, sanitizeCase, sanitizeReqDoc, sanitizeRequirement, sanitizeTestRun, sanitizeUrl, text,
   canonicalAuthor,
   sanitizeCoding,
@@ -1407,7 +1407,12 @@ export async function updateTask(store, id, patch) {
       }
     }
   }
-  if (normalized.status !== undefined && override === '' && !sameStatus) {
+  /* 返工回退（列序往回走，如 review→dev、test→dev）不是首次准入：
+     不重跑设计闸门/评审闸门，也不走「方案要改就退回设计」的重定向。
+     以前这里只看目标列，评审打回或测试失败退回开发也会被「还没有设计记录」拦住，
+     正常返工被迫填 override，效能页还会把它算成强制放行。 */
+  const reworkReturn = normalized.status !== undefined && statusNow !== undefined && isBackwardMove(statusNow.status, normalized.status)
+  if (normalized.status !== undefined && override === '' && !sameStatus && !reworkReturn) {
     // 设计闸门：开了开关的项目，进开发列之前设计必须评审通过。
     const current = store.snapshot().tasks.find(entry => entry.id === id)
     if (current !== undefined) {
@@ -1426,11 +1431,14 @@ export async function updateTask(store, id, patch) {
       const offNote = designGateOffNote(store.snapshot().config, normalized.status, current.status)
       if (offNote !== '') current.history = [...(current.history ?? []), { at: Date.now(), by: text(patch.by, 60) ?? 'agent', status: normalized.status, note: offNote }]
       /* 评审闸门（默认开）：进「待测试」之前代码评审必须有结论。
-         以前只有「已完成」的准出看 review，于是待评审→待测试直接放行（issue #9 第 3 条）。 */
-      const review = reviewGate(store.snapshot().config, current, normalized.status)
-      if (review.needed === true && review.ready !== true) {
-        emitEvent('gate/blocked', { taskId: id, gate: 'review', blockers: review.blockers.slice(0, 3) })
-        throw new Error(`进测试被拦：${review.blockers.join('；')}`)
+         以前只有「已完成」的准出看 review，于是待评审→待测试直接放行（issue #9 第 3 条）。
+         没有代码可评审的纯验证/文档卡（无 coding、无 worktree、非代码类型且历史没进过开发/评审）不拦。 */
+      if (needsCodeReview(current)) {
+        const review = reviewGate(store.snapshot().config, current, normalized.status)
+        if (review.needed === true && review.ready !== true) {
+          emitEvent('gate/blocked', { taskId: id, gate: 'review', blockers: review.blockers.slice(0, 3) })
+          throw new Error(`进测试被拦：${review.blockers.join('；')}`)
+        }
       }
     }
   }
