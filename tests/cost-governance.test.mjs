@@ -332,7 +332,7 @@ test('launch 入口也过预算闸门（手动 / @ / 解除阻塞后的派单共
 test('接线：派单 tick 前会过预算闸门；studio_task_get / requirement_get 默认走精简视图', () => {
   const dispatcher = readFileSync(new URL('../src/host/dispatcher.js', import.meta.url), 'utf8')
   assert.match(dispatcher, /import \{ enforceTaskBudget \} from '\.\/budget-runtime\.js'/)
-  assert.match(dispatcher, /async dispatchCard\(task, column, key, extra = \{\}\) \{\n    if \(await enforceTaskBudget\(this\.store, task\) !== null\) return/)
+  assert.match(dispatcher, /async dispatchCard\(task, column, key, extra = \{\}\) \{\r?\n    if \(await enforceTaskBudget\(this\.store, task\) !== null\) return/)
   assert.match(dispatcher, /const budget = await enforceTaskBudget\(this\.store, task\); if \(budget !== null\) throw new Error/, 'launch 统一入口也要拦')
   const tools = readFileSync(new URL('../src/host/tools.js', import.meta.url), 'utf8')
   assert.match(tools, /return taskToolView\(task, args\)/)
