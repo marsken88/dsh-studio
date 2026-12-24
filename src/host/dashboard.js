@@ -63,10 +63,11 @@ export function dashboardOf(state, deps = {}) {
   const blocked = openBlockedOf(open)
   const stalled = open.filter(task => isStalled(task, stalledCtx))
   const slaOverdue = open.filter(task => task.type === 'bug' && slaOf(task, state.config).state === 'overdue')
-  // 强制放行是逃生舱，用得越来越顺就该被看一眼：30 天内超过上限算风险。
+  // 强制放行是逃生舱，用得越来越顺就该被看一眼：30 天内真实绕过（不含返工/验证卡的门禁误报）超过上限算风险。
   const overrideWindow = overrideSummary(state, { since: Date.now() - 30 * 86_400_000, config: state.config })
   const overrideMax = Number(state.config?.limits?.overrideMax) || 3
-  const overrideOver = overrideWindow.total > overrideMax ? overrideWindow.total : 0
+  const overrideBypass = overrideWindow.byCategory.bypass
+  const overrideOver = overrideBypass > overrideMax ? overrideBypass : 0
   /* 只数「待测试 / 待验收」两列；判据与 /state 下发的 exitGate 摘要同源（exitGateSummary）。 */
   const gateFailed = open.filter(task => exitGateSummary(state, task, exitGate)?.ready === false)
   const pipelineFailed = open.filter(task => task.gitlabMR?.pipeline?.status === 'failed')
@@ -107,6 +108,8 @@ export function dashboardOf(state, deps = {}) {
       releaseBlocked: releaseBlocked.length,
       overrideOver: overrideOver,
       overrideMax,
+      overrideTotal: overrideWindow.total,
+      overrideBypass,
       integrationsBroken: Number(healthOf()?.broken ?? 0),
     },
     flow: {
@@ -126,7 +129,7 @@ export function dashboardOf(state, deps = {}) {
       slaOverdue: slaOverdue.length,
       gateFailed: gateFailed.length,
       pipelineFailed: pipelineFailed.length,
-      overrideOver: overrideWindow.total,
+      overrideOver: overrideBypass,
       requirementBlocked: requirementBlocked.length,
       releaseBlocked: releaseBlocked.length,
     },
@@ -137,7 +140,7 @@ export function dashboardOf(state, deps = {}) {
       slaOverdue: listOf(slaOverdue),
       gateFailed: listOf(gateFailed),
       pipelineFailed: listOf(pipelineFailed),
-      overrideOver: overrideWindow.list.slice(0, 6),
+      overrideOver: overrideWindow.list.filter(item => item.category === 'bypass').slice(0, 6),
       requirementBlocked: requirementBlocked.slice(0, 6).map(item => ({
         id: item.id,
         code: item.code,

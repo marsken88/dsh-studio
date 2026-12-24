@@ -170,7 +170,7 @@
 | --- | --- | --- | --- |
 | 5 | AI 自报的分支 / 文件 / 提交 / 单测能被 **worktree 的 git 事实**核对；不一致显式列出；没有 worktree 时明说原因 | 人看抽屉「核对代码事实」；`tests/task-diff.test.mjs` | ✅ E2 |
 | 6 | 能拿 **MR 事实**与自报值对账（文件数 / 提交数 / CI 单测），缺失提交逐个点名 | `npm run verify:facts`（5/5）+ mock GitLab `verify:gitlab` | ✅ E2（真 GitLab 未验） |
-| 7 | 决定记到**人**：评审 / 需求签字 / override 记服务端身份；**AI 签字不计数**（需求级仍直接进 blocker）；卡级准出改为**系统自动验收**（`actorKind=system`，不计人工介入）；override 必写理由，30 天超上限在工作台亮红 | `tests/intervention.test.mjs`、`tests/gates.test.mjs` | ✅ E2 |
+| 7 | 决定记到**人**：评审 / 需求签字 / override 记服务端身份；**AI 签字不计数**（需求级仍直接进 blocker）；卡级准出改为**系统自动验收**（`actorKind=system`，不计人工介入）；override 必写理由，按历史事件逐条计数并拆成真实绕过 / 返工回退 / 纯验证卡，30 天真实绕过超上限在工作台亮红 | `tests/intervention.test.mjs`、`tests/gates.test.mjs`、`tests/case-intake.test.mjs` | ✅ E2 |
 
 ### G3 省人（3 条 · 副目标，**只观察不阻断**）
 

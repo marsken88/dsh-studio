@@ -260,3 +260,85 @@ test('绕过准出：区分 AI/人强推，超过上限要标出来', async () =
   assert.equal(overrideSummary(state, { config, max: 5 }).overLimit, false)
   assert.equal(out.list.find(item => item.id === 't-1').ai, true)
 })
+
+test('强制放行统计：按 history 逐事件计数，并拆出返工/纯验证卡/真实绕过', async () => {
+  const { overrideSummary } = await import('../src/host/override.js')
+  const now = Date.now()
+  const state = {
+    config: { experts: [{ id: 'e1', name: '开发工程师' }] },
+    tasks: [
+      {
+        id: 't-rework', code: 'REQ-2026-099-01', title: '返工回退', status: 'dev',
+        type: 'requirement', history: [
+          { at: now - 600, by: 'agent', status: 'clarify' },
+          { at: now - 500, by: '开发工程师', status: 'review' },
+          { at: now - 450, by: '测试工程师', status: 'test' },
+          { at: now - 400, by: '开发工程师', status: 'dev', note: 'override：评审打回返工，无独立设计稿' },
+        ],
+        override: { by: '开发工程师', at: now - 400, reason: '评审打回返工，无独立设计稿' },
+      },
+      {
+        id: 't-verify', code: 'REQ-2026-099-02', title: '纯验证卡', status: 'test',
+        type: 'requirement', coding: null, worktree: null, history: [
+          { at: now - 300, by: 'agent', status: 'clarify' },
+          { at: now - 250, by: '测试工程师', status: 'test', note: 'override：纯验证卡，无代码改动' },
+        ],
+      },
+      {
+        id: 't-fix', code: 'BUG-099', title: '真实绕过与重复 override', status: 'done',
+        type: 'bug', history: [
+          { at: now - 200, by: '开发工程师', status: 'dev_ready' },
+          { at: now - 180, by: '开发工程师', status: 'test', note: 'override：测试探针修复，先送测试' },
+          { at: now - 170, by: '测试工程师', status: 'accept' },
+          { at: now - 160, by: '开发工程师', status: 'done', note: 'override：无用例，先关单' },
+        ],
+        // 卡上只保留最后一次；统计仍必须把这条前事件也算进去。
+        override: { by: '开发工程师', at: now - 160, reason: '无用例，先关单' },
+      },
+    ],
+    requirements: [],
+  }
+  const out = overrideSummary(state, { max: 1 })
+  assert.equal(out.total, 4, '4 个 override 事件（t-fix 两次都要算），不是 3 张有 override 的卡')
+  assert.equal(out.cards, 4)
+  assert.deepEqual(out.byCategory, { rework: 1, verification: 1, bypass: 2 })
+  assert.equal(out.overLimit, true, '真实绕过 2 > 上限 1')
+  assert.equal(overrideSummary(state, { max: 3 }).overLimit, false, '真实绕过 2 <= 上限 3，不受误报影响')
+  assert.equal(out.list[0].id, 't-fix', '按时间倒序')
+  assert.equal(out.list.filter(item => item.id === 't-fix').length, 2, '同一张卡的两条事件都在清单里')
+  assert.equal(out.list.find(item => item.id === 't-rework').category, 'rework')
+  assert.equal(out.list.find(item => item.id === 't-verify').category, 'verification')
+  assert.equal(out.list.filter(item => item.id === 't-fix').every(item => item.category === 'bypass'), true)
+  assert.equal(out.list.find(item => item.id === 't-verify').from, 'clarify')
+  assert.equal(out.noReason, 0)
+})
+
+test('工作台强制放行风险按真实绕过算，同时保留总事件数', async () => {
+  const { dashboardOf } = await import('../src/host/dashboard.js')
+  const now = Date.now()
+  const state = {
+    config: { limits: { overrideMax: 1 }, experts: [] },
+    tasks: [
+      {
+        id: 't-rework', code: 'DEV-001', title: '返工', status: 'dev', type: 'requirement', history: [
+          { at: now - 200, by: 'dev', status: 'review' },
+          { at: now - 100, by: 'dev', status: 'dev', note: 'override：返工' },
+        ],
+      },
+      {
+        id: 't-bypass', code: 'BUG-001', title: '真实绕过', status: 'done', type: 'bug', history: [
+          { at: now - 90, by: 'dev', status: 'test', note: 'override：绕过评审' },
+          { at: now - 80, by: 'dev', status: 'done', note: 'override：绕过准出' },
+        ],
+      },
+    ],
+    requirements: [],
+    releases: [],
+  }
+  const d = dashboardOf(state)
+  assert.equal(d.risks.overrideBypass, 2, '真实绕过 2 次（t-bypass 两次）')
+  assert.equal(d.risks.overrideTotal, 3, '总事件 3 次：返工 1 + 真实绕过 2')
+  assert.equal(d.risks.overrideOver, 2, '真实绕过 2 > 上限 1 才亮红')
+  assert.equal(d.listTotal.overrideOver, 2, '清单总数跟 KPI 同口径')
+  assert.equal(d.list.overrideOver.length, 2, '风险清单列真实绕过事件，不含返工误报')
+})
