@@ -4,11 +4,11 @@
 // 目录就留在云盘里。2026-11-20 真机上根目录攒了 300 多个同名文件夹。
 //
 // 判定原则（保守）：
-//   1. 需求目录（REQ-YYYY-NNN）且**没有任何台账引用** → 孤儿；
+//   1. 需求目录（REQ-YYYY-NNN 或 REQ-YYYY-KEY-NNN）且**没有任何台账引用** → 孤儿；
 //   2. 项目目录指向的**项目已经被删**（缓存里还有、config.projects 里没了）→ 孤儿；
 //   3. 未归属项目、看不懂的东西、文件 → 一律保留（`--apply` 只处理文件夹）。
 
-const REQUIREMENT_NAME = /^REQ-\d{4}-\d{3}/i
+const REQUIREMENT_NAME = /^REQ-\d{4}(-[A-Z0-9]+)?-\d{3}/i
 
 /**
  * @param items     云盘根目录下的条目（{ name, token, type }）

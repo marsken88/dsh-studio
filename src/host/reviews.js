@@ -32,7 +32,7 @@ export function requirementRefHint(state, ref) {
     .slice(0, 8)
     .map(item => `${item.code || item.id}（${item.id}）`)
   return `找不到需求「${String(ref ?? '').trim()}」。可用的有：${list.join('、') || '（还没有需求）'}；`
-    + '编号形如 REQ-2026-001，内部 id 形如 req-078f16 —— 两个都能传，会自动归一。'
+    + '编号形如 REQ-2026-FP-001（老格式 REQ-2026-001 也认），内部 id 形如 req-078f16 —— 两个都能传，会自动归一。'
 }
 
 /** 需求评审：submit（提交评审）/ approve（通过）/ reject（打回）。 */

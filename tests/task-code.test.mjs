@@ -173,7 +173,7 @@ test('store 升级：老库里的需求卡编号迁成「需求编号-NN」，�
   try {
     await store.ready
     const byId = id => store.snapshot().tasks.find(task => task.id === id)
-    assert.equal(store.snapshot().config.schema, 9, 'schema 迁到 9')
+    assert.equal(store.snapshot().config.schema, 10, 'schema 迁到 10')
     assert.equal(byId('t-a1').code, 'REQ-2026-001-01', '老的 REQ-001 也换成需求编号-NN')
     assert.equal(byId('t-b1').code, 'REQ-2026-003-01', '同一需求的两张卡不再同名')
     assert.equal(byId('t-b2').code, 'REQ-2026-003-02')
