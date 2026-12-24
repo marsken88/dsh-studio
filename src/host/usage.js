@@ -126,3 +126,19 @@ export function sanitizePrices(raw) {
     cacheWrite: Number(item?.cacheWrite) || 0,
   })).filter((item) => item.model !== '')
 }
+
+/** 单卡 / 所属需求的 Token 与金额硬预算：0 = 关闭；上限只防异常放大。 */
+export function sanitizeBudgetCaps(raw) {
+  const input = raw !== null && typeof raw === 'object' ? raw : {}
+  const limit = (value, integer, max) => {
+    const number = Number(value)
+    if (!Number.isFinite(number) || number <= 0) return 0
+    return Math.min(integer ? Math.round(number) : Math.round(number * 100) / 100, max)
+  }
+  return {
+    taskBudgetTokens: limit(input.taskBudgetTokens, true, 1e15),
+    taskBudgetYuan: limit(input.taskBudgetYuan, false, 1e9),
+    requirementBudgetTokens: limit(input.requirementBudgetTokens, true, 1e15),
+    requirementBudgetYuan: limit(input.requirementBudgetYuan, false, 1e9),
+  }
+}

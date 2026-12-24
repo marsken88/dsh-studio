@@ -23,7 +23,7 @@ import { sanitizeDbCase } from './db-runner.js'
 import { sanitizeDiscovery } from './discovery.js'
 import { sanitizeOverride } from './override.js'
 import { sanitizeHandoff } from './handoff.js'
-import { sanitizePrices } from './usage.js'
+import { sanitizeBudgetCaps, sanitizePrices } from './usage.js'
 import { sanitizeGitlabFacts } from './gitlab-facts.js'
 import { sanitizeWebhooks } from './webhooks.js'
 import { sanitizeCaseShell } from './shell-case.js'
@@ -217,7 +217,7 @@ export function defaultConfig() {
      */
     requirementGate: { requireAcceptance: true },
     /** 成本闸门：只统计「跑了多少次、花了多少机上时间」，宿主没把 token 用量回传给插件。 */
-    costs: { budgetRuns: 500, budgetHours: 80, warnAt: 80 },
+    costs: { budgetRuns: 500, budgetHours: 80, warnAt: 80, taskBudgetTokens: 0, taskBudgetYuan: 0, requirementBudgetTokens: 0, requirementBudgetYuan: 0 },
     /** The company catalogue: entries are npm specs or local bundle paths. */
     market: { title: '公司内部市场', items: [] },
     /** Automatic hand-off of a card to its role agent when it enters a column. */
@@ -503,7 +503,7 @@ export function sanitizeCosts(raw) {
     budgetRuns: Number.isFinite(budgetRuns) && budgetRuns > 0 ? Math.min(Math.round(budgetRuns), 100000) : 500,
     budgetHours: Number.isFinite(budgetHours) && budgetHours > 0 ? Math.min(Math.round(budgetHours), 100000) : 80,
     warnAt: Number.isFinite(warnAt) && warnAt > 0 ? Math.max(10, Math.min(Math.round(warnAt), 100)) : 80,
-    prices: sanitizePrices(input.prices), // 元/百万 token；空表只报 token 不报钱
+    prices: sanitizePrices(input.prices), ...sanitizeBudgetCaps(input), // 元/百万 token；空表只报 token 不报钱
   }
 }
 export function cleanId(value, prefix) {

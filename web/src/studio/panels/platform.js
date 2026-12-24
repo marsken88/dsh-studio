@@ -320,6 +320,10 @@ export function CostsPanel({ config, onChanged, suggestModels }) {
   const [runs, setRuns] = React.useState(String(costs.budgetRuns ?? 500))
   const [hours, setHours] = React.useState(String(costs.budgetHours ?? 80))
   const [warnAt, setWarnAt] = React.useState(String(costs.warnAt ?? 80))
+  const [taskTokens, setTaskTokens] = React.useState(String(costs.taskBudgetTokens ?? 0))
+  const [taskYuan, setTaskYuan] = React.useState(String(costs.taskBudgetYuan ?? 0))
+  const [reqTokens, setReqTokens] = React.useState(String(costs.requirementBudgetTokens ?? 0))
+  const [reqYuan, setReqYuan] = React.useState(String(costs.requirementBudgetYuan ?? 0))
   /* 单价按**字符串草稿**存：以前 onChange 里直接 Number() 回写，输「0.5」时第二个字符打不出来
      （"0." → Number=0 → 值被改写成 "0"）。只在保存时才转数字。 */
   const [prices, setPrices] = React.useState(() => (Array.isArray(costs.prices)
@@ -350,26 +354,27 @@ export function CostsPanel({ config, onChanged, suggestModels }) {
     })
   }, [suggestModels])
   const setPrice = (index, key, value) => setPrices(list => list.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
+  /* 只在保存时转数字：写了但不是数字（比如「1.2.3」）要报出来，别静默变成 0（0 元比未知更糟）。 */
+  const toPrice = (value, label) => {
+    const text = String(value ?? '').trim()
+    if (text === '') return 0
+    const number = Number(text)
+    if (!Number.isFinite(number) || number < 0) throw new Error(`${label} 不是有效单价：「${text}」`)
+    return number
+  }
+  const cleanPrices = () => prices
+    .filter(item => String(item.model ?? '').trim() !== '')
+    .map((item, index) => ({
+      model: String(item.model).trim(),
+      input: toPrice(item.input, `第 ${index + 1} 行输入单价`),
+      output: toPrice(item.output, `第 ${index + 1} 行输出单价`),
+      cacheRead: toPrice(item.cacheRead, `第 ${index + 1} 行缓存读单价`),
+      cacheWrite: toPrice(item.cacheWrite, `第 ${index + 1} 行缓存写单价`),
+    }))
   const savePrices = async () => {
     setBusy(true); setNote(null); setError(null)
     try {
-      /* 只在保存时转数字：写了但不是数字（比如「1.2.3」）要报出来，别静默变成 0（0 元比未知更糟）。 */
-      const toPrice = (value, label) => {
-        const text = String(value ?? '').trim()
-        if (text === '') return 0
-        const number = Number(text)
-        if (!Number.isFinite(number) || number < 0) throw new Error(`${label} 不是有效单价：「${text}」`)
-        return number
-      }
-      const cleaned = prices
-        .filter(item => String(item.model ?? '').trim() !== '')
-        .map((item, index) => ({
-          model: String(item.model).trim(),
-          input: toPrice(item.input, `第 ${index + 1} 行输入单价`),
-          output: toPrice(item.output, `第 ${index + 1} 行输出单价`),
-          cacheRead: toPrice(item.cacheRead, `第 ${index + 1} 行缓存读单价`),
-          cacheWrite: toPrice(item.cacheWrite, `第 ${index + 1} 行缓存写单价`),
-        }))
+      const cleaned = cleanPrices()
       await api('/config', {
         costs: {
           budgetRuns: Number(costs.budgetRuns ?? 500),
@@ -392,17 +397,35 @@ export function CostsPanel({ config, onChanged, suggestModels }) {
       const runValue = Number(runs)
       const hourValue = Number(hours)
       const warnValue = Number(warnAt)
+      const limitValue = (value, label, integer = false) => {
+        const text = String(value ?? '').trim()
+        if (text === '') return 0
+        const number = Number(text)
+        if (!Number.isFinite(number) || number < 0) throw new Error(`${label} 要是不小于 0 的数字（0 = 不限制）`)
+        return integer ? Math.round(number) : Math.round(number * 100) / 100
+      }
       if (!Number.isFinite(runValue) || runValue <= 0) throw new Error('预算次数要是正整数')
       if (!Number.isFinite(hourValue) || hourValue <= 0) throw new Error('预算小时要是正整数')
+      const taskTokenValue = limitValue(taskTokens, '单卡 Token 上限', true)
+      const taskYuanValue = limitValue(taskYuan, '单卡金额上限')
+      const reqTokenValue = limitValue(reqTokens, '需求 Token 上限', true)
+      const reqYuanValue = limitValue(reqYuan, '需求金额上限')
+      /* 保存预算也会写 prices；用同一份校验，别把价目表的半成品草稿静默写成 0。 */
+      const cleaned = cleanPrices()
       await api('/config', {
         costs: {
           budgetRuns: Math.round(runValue),
           budgetHours: Math.round(hourValue),
           warnAt: Number.isFinite(warnValue) ? Math.min(100, Math.max(10, Math.round(warnValue))) : 80,
+          taskBudgetTokens: taskTokenValue,
+          taskBudgetYuan: taskYuanValue,
+          requirementBudgetTokens: reqTokenValue,
+          requirementBudgetYuan: reqYuanValue,
           // 保存预算时必须把价目表带上，否则 sanitizeCosts 会把它当空数组清掉
-          prices,
+          prices: cleaned,
         },
       })
+      setPrices(cleaned)
       setNote('已保存：预算')
       await onChanged()
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) } finally { setBusy(false) }
@@ -419,6 +442,20 @@ export function CostsPanel({ config, onChanged, suggestModels }) {
           h(TextField, { value: warnAt, onChange: event => setWarnAt(event.target.value) })),
       ),
       h('div', { className: HINT }, '效能页「AI 执行成本」读 studio-* 日志算 token；要显示钱就在 config.costs.prices 配价目（单位：元 / 百万 token，示例见 docs/manual.md）；没配价目记「未知」，不按 0 算。'),
+      h('div', { className: DIVIDER, 'data-section': 'hard-budget' },
+        h('div', { className: LABEL }, '单卡 / 所属需求硬预算（0 = 不限制）'),
+        h('div', { className: GRID2 },
+          fieldOf(h, '单卡 Token 上限（累计 tokens）',
+            h(TextField, { value: taskTokens, inputMode: 'numeric', onChange: event => setTaskTokens(event.target.value) })),
+          fieldOf(h, '单卡金额上限（元）',
+            h(TextField, { value: taskYuan, inputMode: 'decimal', onChange: event => setTaskYuan(event.target.value) })),
+          fieldOf(h, '所属需求 Token 上限（累计 tokens）',
+            h(TextField, { value: reqTokens, inputMode: 'numeric', onChange: event => setReqTokens(event.target.value) })),
+          fieldOf(h, '需求金额上限（元）',
+            h(TextField, { value: reqYuan, inputMode: 'decimal', onChange: event => setReqYuan(event.target.value) })),
+        ),
+        h('div', { className: HINT }, '达到上限后，派单器与手动派单入口都会拦住并停止继续花钱（自动派单会把卡标成阻塞、原因写进卡历史）；调高上限并手动解除阻塞后才能继续。读不到相关会话日志时也按无法核对处理。金额预算依赖下面的价目表：未配价的调用不计入金额（金额是下界），Token 预算照常生效；需求累计按当前仍挂在该需求下的卡汇总。'),
+      ),
       h('div', { className: DIVIDER },
         h('div', { className: LABEL }, '价目表（元 / 百万 token）'),
         /* 四列都有：以前漏了「缓存写」，而且只有 placeholder 没标签，填进去 0 时看着像空行。 */

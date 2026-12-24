@@ -15,7 +15,7 @@ Studio 卡片研发/自验棒：纯函数边界需求怎么实现、沙箱禁 sp
 
 ## 1. 开工前（别先写码）
 
-1. `studio_task_get` 读全量：`handoff` 五段 + 最近评论 + `checklist`。上游「未决」要逐条回应，不是只看标题。
+1. `studio_task_get` 默认精简视图：`handoff` 五段、最近评论、`checklist` 与用例索引都在；需要交付物正文时传 `artifactId`（或 `includeArtifactContent:true`），不要以为默认响应里带 `content`。上游「未决」要逐条回应，不是只看标题。
 2. 读**已存在的测试**：口径通常已被断言钉死（正则、消息子串），PRD 只是复述。以测试为锚，别另立标准。
 3. 跑一次**红基线**并记下来（改动前 pass/fail 数字），后面写「由红转绿」才有对照。
 4. 有留给你的需求问题（`studio_requirement_questions`）就先答并**回读核实**——该工具回显不可信（常见「undefined 澄清问题 0 条」但实际已落库）。核实方式：`studio_requirement_get` 看 `questions[].status` 与 `progress.gate.blockers` 里那条 blocker 是否消失。
@@ -24,7 +24,7 @@ Studio 卡片研发/自验棒：纯函数边界需求怎么实现、沙箱禁 sp
 
 派单文本里的「当前列 / 没有设计稿 / 优先级」是**发派单那一刻**的快照。实测遇到过：派单写着「还没有定案设计稿，先问架构」，而 `studio_task_get` 回读 `handoff` 已完整、`status=dev_ready`，且产品在我开工期间把 PRD 从 v1.0 改成了 v1.1（判据整段重写）。
 
-做法：**开工先 `studio_task_get` 一遍**，以 `checklist[].text` 与卡上最新交付物（`artifacts[].content` 里的验收口径）为准；派单文本只用来确认「这一棒归谁」。若 PRD 恰好在实现期间改判，交棒前用**新口径逐字复核一遍**（用 `node -e` 打那几条字面断言），别只交「我自己那套口径的绿」。
+做法：**开工先 `studio_task_get` 一遍**，以 `checklist[].text` 与卡上最新交付物为准（正文要再传 `artifactId` / `includeArtifactContent:true` 取）；派单文本只用来确认「这一棒归谁」。若 PRD 恰好在实现期间改判，交棒前用**新口径逐字复核一遍**（用 `node -e` 打那几条字面断言），别只交「我自己那套口径的绿」。
 
 ## 2. 验收命令矩阵（沙箱里 `node --test` 会挂）
 

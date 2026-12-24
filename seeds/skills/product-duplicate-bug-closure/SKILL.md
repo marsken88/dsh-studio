@@ -82,7 +82,7 @@ curl -s -X POST $BASE/studio-api/task/artifact -H 'content-type: application/jso
 5. **产品自己的处置文档**（可复用骨架）：结论一句话 → 五问速答（谁在用/为什么现在/怎么衡量/边界/何时要）→ 独立复测表 → 四形状 404 表 → 判重维度表 → 对架构评审的收口 → 为什么不做开发 → c3 正当性 → 遗留交办 R1–R5（含验收口径）→ 可判定验收条件 → 待确认清单（谁拍板）→ 边界 → 关单依据。
 
 ## 坑
-- `/state` 的 `content` 被剥离成空串，**不能**拿它判断正文没写进去；要看 `contentLength`，或用 `studio_task_get` / SQLite 快照。
+- `/state` 的 `content` 被剥离成空串，**不能**拿它判断正文没写进去；默认 `studio_task_get` 也只给 `contentLength`，要看正文用 `artifactId` / `includeArtifactContent:true` / `full:true`，或 SQLite 快照。
 - `/task/parts`、`/task/comments` 只有 POST，GET 报 `no route GET /task/parts`。
 - 卡在 accept 时可能被其他会话改回 blocked/dev（并行会话多）——**动手前重新读一次 state**，别按上一次快照操作。
 - 云盘归档报 `parent node not exist`（卡无 requirementId 且兜底文件夹不存在）：记录与正文已在库，**不重发**，交管理员补文件夹后单条 `/task/artifact/sync`。
